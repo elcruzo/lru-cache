@@ -5,47 +5,48 @@ import (
 	"sync"
 )
 
-type LRUCache struct {
+type LRUCache[K comparable, V any] struct {
 	capacity int
-	cache    map[interface{}]*list.Element
+	cache    map[K]*list.Element
 	list     *list.List
 	mu       sync.RWMutex
 }
 
-type entry struct {
-	key   interface{}
-	value interface{}
+type entry[K comparable, V any] struct {
+	key   K
+	value V
 }
 
-func New(capacity int) *LRUCache {
+func New[K comparable, V any](capacity int) *LRUCache[K, V] {
 	if capacity <= 0 {
 		capacity = 1
 	}
-	return &LRUCache{
+	return &LRUCache[K, V]{
 		capacity: capacity,
-		cache:    make(map[interface{}]*list.Element),
+		cache:    make(map[K]*list.Element),
 		list:     list.New(),
 	}
 }
 
-func (c *LRUCache) Get(key interface{}) (interface{}, bool) {
+func (c *LRUCache[K, V]) Get(key K) (V, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	if elem, ok := c.cache[key]; ok {
 		c.list.MoveToFront(elem)
-		return elem.Value.(*entry).value, true
+		return elem.Value.(*entry[K, V]).value, true
 	}
-	return nil, false
+	var zero V
+	return zero, false
 }
 
-func (c *LRUCache) Put(key, value interface{}) {
+func (c *LRUCache[K, V]) Put(key K, value V) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	if elem, ok := c.cache[key]; ok {
 		c.list.MoveToFront(elem)
-		elem.Value.(*entry).value = value
+		elem.Value.(*entry[K, V]).value = value
 		return
 	}
 
@@ -53,11 +54,11 @@ func (c *LRUCache) Put(key, value interface{}) {
 		c.evict()
 	}
 
-	elem := c.list.PushFront(&entry{key, value})
+	elem := c.list.PushFront(&entry[K, V]{key, value})
 	c.cache[key] = elem
 }
 
-func (c *LRUCache) Delete(key interface{}) bool {
+func (c *LRUCache[K, V]) Delete(key K) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -68,43 +69,43 @@ func (c *LRUCache) Delete(key interface{}) bool {
 	return false
 }
 
-func (c *LRUCache) Len() int {
+func (c *LRUCache[K, V]) Len() int {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.list.Len()
 }
 
-func (c *LRUCache) Cap() int {
+func (c *LRUCache[K, V]) Cap() int {
 	return c.capacity
 }
 
-func (c *LRUCache) Clear() {
+func (c *LRUCache[K, V]) Clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.cache = make(map[interface{}]*list.Element)
+	c.cache = make(map[K]*list.Element)
 	c.list.Init()
 }
 
-func (c *LRUCache) Keys() []interface{} {
+func (c *LRUCache[K, V]) Keys() []K {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
-	keys := make([]interface{}, 0, c.list.Len())
+	keys := make([]K, 0, c.list.Len())
 	for elem := c.list.Front(); elem != nil; elem = elem.Next() {
-		keys = append(keys, elem.Value.(*entry).key)
+		keys = append(keys, elem.Value.(*entry[K, V]).key)
 	}
 	return keys
 }
 
-func (c *LRUCache) evict() {
+func (c *LRUCache[K, V]) evict() {
 	elem := c.list.Back()
 	if elem != nil {
 		c.removeElement(elem)
 	}
 }
 
-func (c *LRUCache) removeElement(elem *list.Element) {
+func (c *LRUCache[K, V]) removeElement(elem *list.Element) {
 	c.list.Remove(elem)
-	e := elem.Value.(*entry)
+	e := elem.Value.(*entry[K, V])
 	delete(c.cache, e.key)
 }
