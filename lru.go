@@ -31,6 +31,7 @@ func New[K comparable, V any](capacity int) *LRUCache[K, V] {
 func (c *LRUCache[K, V]) Get(key K) (V, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.initIfNeededLocked()
 
 	if elem, ok := c.cache[key]; ok {
 		c.list.MoveToFront(elem)
@@ -43,6 +44,7 @@ func (c *LRUCache[K, V]) Get(key K) (V, bool) {
 func (c *LRUCache[K, V]) Put(key K, value V) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.initIfNeededLocked()
 
 	if elem, ok := c.cache[key]; ok {
 		c.list.MoveToFront(elem)
@@ -61,6 +63,7 @@ func (c *LRUCache[K, V]) Put(key K, value V) {
 func (c *LRUCache[K, V]) Delete(key K) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.initIfNeededLocked()
 
 	if elem, ok := c.cache[key]; ok {
 		c.removeElement(elem)
@@ -72,16 +75,25 @@ func (c *LRUCache[K, V]) Delete(key K) bool {
 func (c *LRUCache[K, V]) Len() int {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
+	if c.list == nil {
+		return 0
+	}
 	return c.list.Len()
 }
 
 func (c *LRUCache[K, V]) Cap() int {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.capacity <= 0 {
+		return 1
+	}
 	return c.capacity
 }
 
 func (c *LRUCache[K, V]) Clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.initIfNeededLocked()
 	c.cache = make(map[K]*list.Element)
 	c.list.Init()
 }
@@ -89,6 +101,9 @@ func (c *LRUCache[K, V]) Clear() {
 func (c *LRUCache[K, V]) Keys() []K {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
+	if c.list == nil {
+		return []K{}
+	}
 
 	keys := make([]K, 0, c.list.Len())
 	for elem := c.list.Front(); elem != nil; elem = elem.Next() {
@@ -108,4 +123,16 @@ func (c *LRUCache[K, V]) removeElement(elem *list.Element) {
 	c.list.Remove(elem)
 	e := elem.Value.(*entry[K, V])
 	delete(c.cache, e.key)
+}
+
+func (c *LRUCache[K, V]) initIfNeededLocked() {
+	if c.capacity <= 0 {
+		c.capacity = 1
+	}
+	if c.cache == nil {
+		c.cache = make(map[K]*list.Element)
+	}
+	if c.list == nil {
+		c.list = list.New()
+	}
 }
